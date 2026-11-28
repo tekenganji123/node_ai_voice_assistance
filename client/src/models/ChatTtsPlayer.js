@@ -18,7 +18,8 @@ export function plainTextForSpeech(text) {
 }
 
 /**
- * Speak assistant text sentence-by-sentence (Kokoro via /api/tts).
+ * Speak the complete assistant reply (Kokoro via /api/tts).
+ * All chunks are synthesized first so speech never starts mid-stream.
  */
 export async function speakAssistantText(
   text,
@@ -33,21 +34,32 @@ export async function speakAssistantText(
     .map((s) => s.trim())
     .filter(Boolean);
 
-  for (const chunk of chunks) {
-    if (shouldStop?.()) break;
-    onPhase?.("loading");
-    const url = await fetchAudio(chunk);
-    if (shouldStop?.()) {
-      URL.revokeObjectURL(url);
-      break;
+  onPhase?.("loading");
+  let urls = [];
+  try {
+    urls = await Promise.all(chunks.map((chunk) => fetchAudio(chunk)));
+  } catch (err) {
+    urls.forEach((url) => URL.revokeObjectURL(url));
+    throw err;
+  }
+
+  if (shouldStop?.()) {
+    urls.forEach((url) => URL.revokeObjectURL(url));
+    return;
+  }
+
+  onPhase?.("playing");
+  try {
+    for (const url of urls) {
+      if (shouldStop?.()) break;
+      try {
+        await playAudioUrl(url, audioEl);
+      } catch {
+        break;
+      }
     }
-    onPhase?.("playing");
-    try {
-      await playAudioUrl(url, audioEl);
-    } catch {
-      URL.revokeObjectURL(url);
-      break;
-    }
+  } finally {
+    urls.forEach((url) => URL.revokeObjectURL(url));
   }
 }
 

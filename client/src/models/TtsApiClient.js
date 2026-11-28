@@ -17,15 +17,31 @@ export async function fetchAudio(text) {
 /** Play audio from blob URL; resolves when playback ends or is stopped. */
 export function playAudioUrl(url, audioEl) {
   return new Promise((resolve, reject) => {
-    audioEl.src = url;
+    const cleanup = () => {
+      audioEl.onended = null;
+      audioEl.onerror = null;
+      audioEl.onpause = null;
+    };
     audioEl.onended = () => {
+      cleanup();
       URL.revokeObjectURL(url);
       resolve();
     };
     audioEl.onerror = () => {
+      cleanup();
       URL.revokeObjectURL(url);
       reject(new Error("Audio playback failed"));
     };
-    audioEl.play().catch(reject);
+    audioEl.onpause = () => {
+      if (audioEl.ended) return;
+      cleanup();
+      URL.revokeObjectURL(url);
+      resolve();
+    };
+    audioEl.src = url;
+    audioEl.play().catch((err) => {
+      cleanup();
+      reject(err);
+    });
   });
 }

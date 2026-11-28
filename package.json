@@ -15,10 +15,12 @@
   "dependencies": {
     "@google-cloud/text-to-speech": "^7.2.0",
     "@micdrop/qwen-tts": "^1.1.0",
+    "@napi-rs/canvas": "^1.2.1",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "kokoro-js": "^1.2.1",
     "mongoose": "^8.9.3",
+    "multer": "^2.5.0",
     "wavefile": "^11.0.0"
   },
   "devDependencies": {

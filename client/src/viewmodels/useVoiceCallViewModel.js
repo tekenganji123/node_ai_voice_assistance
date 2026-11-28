@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
+import { speakAssistantText } from "../models/ChatTtsPlayer.js";
 import { streamChat } from "../models/ChatApiClient.js";
 import { SpeechRecognitionService } from "../models/SpeechRecognitionService.js";
-import { fetchAudio, playAudioUrl } from "../models/TtsApiClient.js";
 import {
   initialVoiceCallState,
   voiceCallReducer,
@@ -16,7 +16,7 @@ const RESUME_LISTEN_MS = 450;
  */
 export function useVoiceCallViewModel({
   sessionId = null,
-  setSessionId,
+  onSessionCreated,
   onTurnComplete,
 } = {}) {
   const [state, dispatch] = useReducer(voiceCallReducer, initialVoiceCallState);
@@ -89,46 +89,31 @@ export function useVoiceCallViewModel({
     chatAbortRef.current?.abort();
     chatAbortRef.current = null;
     processingRef.current = false;
-    abortSpeakRef.current = false;
 
     if (callActiveRef.current) {
       scheduleOpenMic();
     }
   }, [scheduleOpenMic, stopSpeaking]);
 
-  const speakChunk = useCallback(
+  const speakReply = useCallback(
     async (text) => {
-      const trimmed = text.trim();
-      if (!trimmed || abortSpeakRef.current) return;
+      if (!text.trim() || abortSpeakRef.current) return;
 
       assistantSpeakingRef.current = true;
       pauseListening();
       dispatch({ type: "SET_PHASE", phase: "speaking" });
 
-      const url = await fetchAudio(trimmed);
-      if (abortSpeakRef.current) {
-        URL.revokeObjectURL(url);
+      try {
+        await speakAssistantText(text, audioRef.current, {
+          shouldStop: () => abortSpeakRef.current || !callActiveRef.current,
+        });
+      } catch (err) {
+        console.error("TTS error:", err);
+      } finally {
         assistantSpeakingRef.current = false;
-        return;
       }
-      await playAudioUrl(url, audioRef.current);
-      assistantSpeakingRef.current = false;
     },
     [pauseListening]
-  );
-
-  const drainBuffer = useCallback(
-    async (bufferRef) => {
-      const pattern = /^(.*?[.!?])\s*/s;
-      let match = bufferRef.current.match(pattern);
-      while (match && !abortSpeakRef.current) {
-        const sentence = match[1].trim();
-        bufferRef.current = bufferRef.current.slice(match[0].length);
-        if (sentence) await speakChunk(sentence);
-        match = bufferRef.current.match(pattern);
-      }
-    },
-    [speakChunk]
   );
 
   const handleUserUtterance = useCallback(
@@ -147,7 +132,6 @@ export function useVoiceCallViewModel({
       dispatch({ type: "SET_PHASE", phase: "thinking" });
       dispatch({ type: "ADD_LINE", role: "user", text: trimmed });
 
-      const tokenBuffer = { current: "" };
       let fullReply = "";
       const signal = chatAbortRef.current.signal;
 
@@ -158,14 +142,11 @@ export function useVoiceCallViewModel({
           {
             onSession: (id) => {
               sessionRef.current = id;
-              setSessionId?.(id);
+              onSessionCreated?.(id);
               dispatch({ type: "SET_SESSION", sessionId: id });
             },
-            onToken: async (token) => {
-              if (abortSpeakRef.current) return;
+            onToken: (token) => {
               fullReply += token;
-              tokenBuffer.current += token;
-              await drainBuffer(tokenBuffer);
             },
             onDone: (text) => {
               fullReply = text || fullReply;
@@ -179,19 +160,17 @@ export function useVoiceCallViewModel({
           return;
         }
 
-        const tail = tokenBuffer.current.trim();
-        tokenBuffer.current = "";
-        if (tail && !abortSpeakRef.current) {
-          await speakChunk(tail);
+        const reply = fullReply.trim();
+        if (reply) {
+          dispatch({ type: "ADD_LINE", role: "assistant", text: reply });
+          await speakReply(reply);
         }
 
-        if (fullReply.trim()) {
-          dispatch({ type: "ADD_LINE", role: "assistant", text: fullReply.trim() });
+        if (abortSpeakRef.current) {
+          return;
         }
 
-        if (!abortSpeakRef.current) {
-          await onTurnComplete?.();
-        }
+        await onTurnComplete?.();
 
         if (callActiveRef.current && !abortSpeakRef.current) {
           openMicForUser();
@@ -212,7 +191,7 @@ export function useVoiceCallViewModel({
         lastFinalRef.current = "";
       }
     },
-    [drainBuffer, speakChunk, openMicForUser, pauseListening, setSessionId, onTurnComplete]
+    [speakReply, openMicForUser, pauseListening, onSessionCreated, onTurnComplete]
   );
 
   const startCall = useCallback(() => {

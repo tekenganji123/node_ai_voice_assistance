@@ -11,7 +11,7 @@ Local voice + **text chat** assistant: **React (MVVM)** UI, **Ollama** `qwen2.5:
 
 ## Prerequisites
 
-1. **Ollama** — `ollama serve`, `ollama pull qwen2.5:3b`, and for **chat images** `ollama pull llava` (or set `OLLAMA_VISION_MODEL`)
+1. **Ollama** — `ollama serve`, `ollama pull qwen2.5:3b`, and for **chat images** `ollama pull moondream` (lightweight; or set `OLLAMA_VISION_MODEL=llava` for higher quality on larger machines)
 2. **MongoDB** — local `mongodb://127.0.0.1:27017` (required for sidebar history)
 3. **Chrome** — recommended for voice tab and chat composer dictation
 4. **Node.js** 20+
@@ -23,7 +23,7 @@ Local voice + **text chat** assistant: **React (MVVM)** UI, **Ollama** `qwen2.5:
 | `PORT` | `3001` |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | `qwen2.5:3b` |
-| `OLLAMA_VISION_MODEL` | `llava` |
+| `OLLAMA_VISION_MODEL` | `moondream` |
 | `ALLOW_LOCAL_PAGE_FETCH` | `true` (set `false` to block localhost URLs) |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017/node_ai_voice` |
 

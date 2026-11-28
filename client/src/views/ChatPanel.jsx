@@ -1,4 +1,5 @@
 import { Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useRef } from "react";
 import ChatComposer from "../components/ChatComposer.jsx";
 import MessageBubble from "../components/MessageBubble.jsx";
 import ShadowCard from "../components/ShadowCard.jsx";
@@ -7,6 +8,7 @@ import { useComposerMedia } from "../viewmodels/useComposerMedia.js";
 
 /** Main text chat area. */
 export default function ChatPanel({
+  sessionId,
   messages,
   loadingHistory,
   sending,
@@ -21,11 +23,62 @@ export default function ChatPanel({
   onStopSpeak,
 }) {
   const media = useComposerMedia();
+  const scrollRef = useRef(null);
+  const pinnedRef = useRef(true);
+  const lastUserIdRef = useRef(null);
+  const followFrameRef = useRef(0);
   const empty = !loadingHistory && messages.length === 0;
   const contextBusy = visionLoading || pageLoading;
   const showTyping =
     sending && messages.some((m) => m.streaming) && !contextBusy;
-  const ttsBusy = Boolean(ttsPhase);
+
+  const jumpToBottom = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    pinnedRef.current = true;
+    el.scrollTop = el.scrollHeight;
+  }, []);
+
+  // Entering a chat or finishing history load: instant, no animation.
+  useEffect(() => {
+    if (loadingHistory) return;
+    jumpToBottom();
+  }, [sessionId, loadingHistory, jumpToBottom]);
+
+  // Sending jumps instantly; streaming follows smoothly only while pinned.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const last = messages[messages.length - 1];
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    const isNewUser = lastUser && lastUser.id !== lastUserIdRef.current;
+    lastUserIdRef.current = lastUser?.id ?? null;
+
+    if (isNewUser) {
+      cancelAnimationFrame(followFrameRef.current);
+      jumpToBottom();
+      return;
+    }
+    if (!pinnedRef.current) return;
+
+    if (last?.streaming) {
+      cancelAnimationFrame(followFrameRef.current);
+      followFrameRef.current = requestAnimationFrame(() => {
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      });
+    } else {
+      jumpToBottom();
+    }
+  }, [messages, jumpToBottom]);
+
+  useEffect(() => () => cancelAnimationFrame(followFrameRef.current), []);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    pinnedRef.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
 
   const handleSend = () => {
     const text = media.dictating
@@ -42,7 +95,7 @@ export default function ChatPanel({
     media.resetAfterSend();
   };
 
-  const composerDisabled = sending || loadingHistory || ttsBusy || contextBusy;
+  const composerDisabled = sending || loadingHistory || contextBusy;
 
   return (
     <div className="chatPanel">
@@ -58,12 +111,13 @@ export default function ChatPanel({
         </button>
       </div>
 
-      <div className="chatScroll">
+      <div className="chatScroll" ref={scrollRef} onScroll={handleScroll}>
         {loadingHistory && (
           <p className="chatEmptyHint fadeIn">Loading conversation…</p>
         )}
         {empty && (
           <div className="chatHero fadeIn">
+            <p className="chatHeroKicker">JARVIS // Online</p>
             <div className="chatOrb chatOrbPulse" aria-hidden />
             <h2 className="chatHeroTitle">How can I assist you today?</h2>
             <p className="chatEmptyHint">

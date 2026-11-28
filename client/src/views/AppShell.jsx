@@ -1,47 +1,78 @@
-import { Menu, MessageSquare, Mic } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Menu, MessageSquare, Mic, Moon, Sun } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import Sidebar from "../components/Sidebar.jsx";
 import { useAppSession } from "../viewmodels/useAppSession.js";
 import { useTextChatViewModel } from "../viewmodels/useTextChatViewModel.js";
 import ChatPanel from "./ChatPanel.jsx";
 import VoicePanel from "./VoicePanel.jsx";
 
-/** Cortex-style layout: sidebar + main (Chat | Voice). */
+const THEME_KEY = "jarvis-theme";
+
+function readTheme() {
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    /* storage unavailable */
+  }
+  return "dark";
+}
+
+/** Cortex-style layout: sidebar + main (Chat | Voice), session from the URL. */
 export default function AppShell() {
-  const [mode, setMode] = useState("chat");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { sessionId: routeSessionId } = useParams();
+  const sessionId = routeSessionId ?? null;
+  const mode = location.pathname.startsWith("/voice") ? "voice" : "chat";
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const {
-    sessionId,
-    setSessionId,
-    sessions,
-    loading,
-    newChat,
-    selectSession,
-    refreshSessions,
-  } = useAppSession();
+  const [theme, setTheme] = useState(readTheme);
+  const { sessions, loading, refreshSessions } = useAppSession();
 
   const textChat = useTextChatViewModel({
     sessionId,
-    setSessionId,
+    onSessionCreated: (id) => navigate(`/chat/${id}`, { replace: true }),
     refreshSessions,
   });
+  const reloadMessages = textChat.reloadHistory;
+  const sendingRef = useRef(false);
+  sendingRef.current = textChat.sending;
 
-  const handleNewChat = async () => {
-    await newChat();
-    setMode("chat");
+  const prevModeRef = useRef(mode);
+  useEffect(() => {
+    const cameFromVoice = prevModeRef.current === "voice" && mode === "chat";
+    prevModeRef.current = mode;
+    if (cameFromVoice && sessionId && !sendingRef.current) {
+      reloadMessages();
+    }
+  }, [mode, sessionId, reloadMessages]);
+
+  const switchMode = (next) => {
+    if (next === mode) return;
+    navigate(sessionId ? `/${next}/${sessionId}` : `/${next}`);
+  };
+
+  const handleNewChat = () => {
+    navigate("/chat");
     setSidebarOpen(false);
   };
 
-  const handleTurnComplete = async () => {
-    await refreshSessions();
-    await textChat.reloadHistory();
+  const handleSelectSession = (id) => {
+    navigate(`/${mode}/${id}`);
   };
 
+  const handleTurnComplete = () => refreshSessions();
+
   useEffect(() => {
-    if (mode === "chat" && sessionId) {
-      textChat.reloadHistory();
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* storage unavailable */
     }
-  }, [mode]);
+  }, [theme]);
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -73,7 +104,7 @@ export default function AppShell() {
         sessions={sessions}
         activeId={sessionId}
         onNewChat={handleNewChat}
-        onSelect={selectSession}
+        onSelect={handleSelectSession}
         loading={loading}
         onClose={() => setSidebarOpen(false)}
         className={sidebarOpen ? "sidebarOpen" : ""}
@@ -97,7 +128,7 @@ export default function AppShell() {
               role="tab"
               aria-selected={mode === "chat"}
               className={mode === "chat" ? "modeBtn modeBtnActive" : "modeBtn"}
-              onClick={() => setMode("chat")}
+              onClick={() => switchMode("chat")}
             >
               <MessageSquare size={16} />
               Chat
@@ -107,18 +138,31 @@ export default function AppShell() {
               role="tab"
               aria-selected={mode === "voice"}
               className={mode === "voice" ? "modeBtn modeBtnActive" : "modeBtn"}
-              onClick={() => setMode("voice")}
+              onClick={() => switchMode("voice")}
             >
               <Mic size={16} />
               Voice
             </button>
           </div>
+
+          <button
+            type="button"
+            className="themeToggle"
+            onClick={() =>
+              setTheme((t) => (t === "dark" ? "light" : "dark"))
+            }
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+          >
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
         </header>
 
         {mode === "chat" ? (
           <ChatPanel
+            sessionId={sessionId}
             messages={textChat.messages}
-            loadingHistory={textChat.loadingHistory || loading}
+            loadingHistory={textChat.loadingHistory}
             sending={textChat.sending}
             error={textChat.error}
             onSendDraft={textChat.sendDraft}
@@ -133,7 +177,9 @@ export default function AppShell() {
         ) : (
           <VoicePanel
             sessionId={sessionId}
-            setSessionId={setSessionId}
+            onSessionCreated={(id) =>
+              navigate(`/voice/${id}`, { replace: true })
+            }
             onTurnComplete={handleTurnComplete}
           />
         )}

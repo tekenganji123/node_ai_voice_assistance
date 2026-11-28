@@ -12,7 +12,7 @@ function newMessageId() {
  */
 export function useTextChatViewModel({
   sessionId,
-  setSessionId,
+  onSessionCreated,
   refreshSessions,
 }) {
   const [messages, setMessages] = useState([]);
@@ -28,6 +28,13 @@ export function useTextChatViewModel({
   const audioRef = useRef(new Audio());
   const ttsAbortRef = useRef(false);
   const speakGenRef = useRef(0);
+  const sessionRef = useRef(sessionId);
+  const sendingRef = useRef(false);
+  const learnedSessionRef = useRef(null);
+
+  useEffect(() => {
+    sessionRef.current = sessionId;
+  }, [sessionId]);
 
   const loadHistory = useCallback(async (id) => {
     if (!id) {
@@ -48,6 +55,10 @@ export function useTextChatViewModel({
   }, []);
 
   useEffect(() => {
+    // A new id learned mid-send must not replace the optimistic messages.
+    const learnedMidSend =
+      sendingRef.current && learnedSessionRef.current === sessionId;
+    if (learnedMidSend) return;
     loadHistory(sessionId);
   }, [sessionId, loadHistory]);
 
@@ -94,10 +105,12 @@ export function useTextChatViewModel({
           : pageUrls.length
             ? "Summarize this page and answer based on its content."
             : "");
-      if ((!trimmed && images.length === 0 && pageUrls.length === 0) || sending)
+      if ((!trimmed && images.length === 0 && pageUrls.length === 0) || sendingRef.current)
         return;
 
       stopSpeaking();
+      sendingRef.current = true;
+      learnedSessionRef.current = null;
       setError(null);
       setSending(true);
       setVisionLoading(false);
@@ -128,11 +141,13 @@ export function useTextChatViewModel({
 
       try {
         await streamChat(
-          sessionId,
+          sessionRef.current,
           displayText,
           {
             onSession: (id) => {
-              setSessionId?.(id);
+              sessionRef.current = id;
+              learnedSessionRef.current = id;
+              onSessionCreated?.(id);
             },
             onStatus: (data) => {
               if (data?.phase === "vision") setVisionLoading(true);
@@ -180,6 +195,10 @@ export function useTextChatViewModel({
 
         await refreshSessions?.();
 
+        // The reply is delivered; don't block the next message while reading aloud.
+        sendingRef.current = false;
+        setSending(false);
+
         if (autoSpeak && finalText) {
           await playMessage(assistantId, finalText);
         }
@@ -192,15 +211,14 @@ export function useTextChatViewModel({
           return next;
         });
       } finally {
+        sendingRef.current = false;
         setSending(false);
         setVisionLoading(false);
         setPageLoading(false);
       }
     },
     [
-      sessionId,
-      sending,
-      setSessionId,
+      onSessionCreated,
       refreshSessions,
       autoSpeak,
       playMessage,

@@ -1,4 +1,5 @@
 import { Bot, Loader2, Square, User, Volume2 } from "lucide-react";
+import CopyButton from "./CopyButton.jsx";
 import FormattedMarkdown from "./FormattedMarkdown.jsx";
 import TtsStatusBar from "./TtsStatusBar.jsx";
 
@@ -33,22 +34,27 @@ export default function MessageBubble({
       <div className={`bubble ${isUser ? "bubbleUser" : "bubbleAssistant"}`}>
         <header className="bubbleHeader">
           <span className="bubbleLabel">{isUser ? "Teke" : "JARVIS"}</span>
-          {!isUser && !streaming && text && ttsEnabled !== false && (
-            <button
-              type="button"
-              className="iconBtn"
-              title={ttsActive ? "Stop speech" : "Read aloud"}
-              onClick={ttsActive ? onStopSpeak : () => onSpeak?.(text)}
-              disabled={isTtsLoading}
-            >
-              {isTtsLoading ? (
-                <Loader2 className="spinIcon" size={14} />
-              ) : ttsActive ? (
-                <Square size={14} />
-              ) : (
-                <Volume2 size={14} />
+          {!isUser && !streaming && text && (
+            <div className="bubbleActions">
+              <CopyButton text={text} label="Copy response" />
+              {ttsEnabled !== false && (
+                <button
+                  type="button"
+                  className="iconBtn"
+                  title={ttsActive ? "Stop speech" : "Read aloud"}
+                  onClick={ttsActive ? onStopSpeak : () => onSpeak?.(text)}
+                  disabled={isTtsLoading}
+                >
+                  {isTtsLoading ? (
+                    <Loader2 className="spinIcon" size={14} />
+                  ) : ttsActive ? (
+                    <Square size={14} />
+                  ) : (
+                    <Volume2 size={14} />
+                  )}
+                </button>
               )}
-            </button>
+            </div>
           )}
         </header>
 

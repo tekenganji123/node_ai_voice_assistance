@@ -6,24 +6,18 @@ const TONE_ADDENDUM = `
 Be warm, loyal, and attentive to Teke's goals — a loving professional presence in the sense of genuine care and reliability, not flattery or excessive praise. Stay clear, respectful, and focused on what matters.
 `;
 
-export const WEB_SEARCH_RULES = `
-## WEB SEARCH TOOL
+export const TOOLS_RULES = `
+## TOOLS — REAL CAPABILITIES
 
-When you need current information from the web, output ONLY a single JSON line on its own:
-{"tool":"web_search","query":"your search query"}
-Then stop. After you receive search results, answer the user appropriately for the current channel.
+You can call these function tools: web_search, fetch_page, read_file, write_file, list_files, create_audio.
 
-Do not make up live news or prices; use web_search when unsure.
-`;
-
-export const FETCH_PAGE_RULES = `
-## FETCH PAGE TOOL
-
-When the user asks about a specific website or URL and you need the actual page text (not search snippets), output ONLY a single JSON line on its own:
-{"tool":"fetch_page","url":"https://example.com/path"}
-Use a full https or http URL. Then stop. After you receive page content, summarize and answer for the current channel.
-
-If the user already attached [Web page content] in their message, use that text — do not fetch_page again unless they ask for a different URL.
+- Use tools when the task needs live web data, a page's actual content, a persisted file, or a generated audio file.
+- Always call the tool through the tool interface. Never print tool JSON, pseudo-code, or tool instructions in your reply.
+- read_file, write_file and list_files work only inside your dedicated workspace folder. Use relative paths such as notes/ideas.md. Never use absolute paths, "..", or try to reach project source code or private files.
+- write_file creates or overwrites UTF-8 text files and creates parent folders automatically.
+- create_audio saves a WAV narration in the audio library. Pass the exact words to speak (max 3000 characters) and an optional short title.
+- After a tool returns, continue naturally and answer Teke. Include created file or audio links when relevant.
+- Never claim a file or audio was created unless a tool result confirms it.
 `;
 
 const CHANNEL_RULES = {
@@ -51,7 +45,6 @@ export function buildSystemPrompt(channel = "text") {
     JARVIS_CORE_PROMPT,
     TONE_ADDENDUM,
     CHANNEL_RULES[channelKey],
-    WEB_SEARCH_RULES,
-    FETCH_PAGE_RULES,
+    TOOLS_RULES,
   ].join("\n\n");
 }

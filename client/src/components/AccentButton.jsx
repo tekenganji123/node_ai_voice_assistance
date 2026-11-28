@@ -1,5 +1,5 @@
 /**
- * Black button; red when primary (active call / main action).
+ * Glass button; ember gradient when primary (active call / main action).
  */
 export default function AccentButton({
   children,
@@ -10,29 +10,17 @@ export default function AccentButton({
   className = "",
   style,
 }) {
-  const bg = primary ? "var(--accent)" : "var(--fg)";
-  const fg = "var(--bg)";
+  const classes = ["accentBtn", primary ? "accentBtnPrimary" : "", className]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <button
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className={className}
-      style={{
-        background: disabled ? "var(--muted)" : bg,
-        color: fg,
-        border: "none",
-        borderRadius: "var(--radius)",
-        padding: "0.65rem 1.25rem",
-        fontSize: "0.9375rem",
-        cursor: disabled ? "not-allowed" : "pointer",
-        boxShadow: "var(--shadow)",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        ...style,
-      }}
+      className={classes}
+      style={style}
     >
       {children}
     </button>

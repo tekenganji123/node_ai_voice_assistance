@@ -19,9 +19,13 @@ const PHASE_COPY = {
 };
 
 /** Live voice call — professional layout, shared session with chat. */
-export default function VoicePanel({ sessionId, setSessionId, onTurnComplete }) {
+export default function VoicePanel({
+  sessionId,
+  onSessionCreated,
+  onTurnComplete,
+}) {
   const { state, startCall, endCall, stopAssistantSpeaking } =
-    useVoiceCallViewModel({ sessionId, setSessionId, onTurnComplete });
+    useVoiceCallViewModel({ sessionId, onSessionCreated, onTurnComplete });
 
   const phaseHint = PHASE_COPY[state.phase] ?? PHASE_COPY.idle;
   const showStop = state.callActive && state.phase === "speaking";
