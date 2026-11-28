@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { unlinkSync } from "node:fs";
+import { readFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_AUDIO_DIR, resolveAudioPath } from "./audio-path.js";
@@ -59,6 +59,27 @@ export class SpeechEngine {
       });
     await audio.save(filePath);
     return filePath;
+  }
+
+  /**
+   * Synthesize `text` and return WAV bytes (for HTTP responses).
+   * @param {string} text
+   * @param {{ voice?: string }} [options]
+   * @returns {Promise<Buffer>}
+   */
+  async synthesizeToBuffer(text, options = {}) {
+    const audio = await this.#generate(text, options);
+    const tempFile = join(tmpdir(), `kokoro-${Date.now()}.wav`);
+    try {
+      await audio.save(tempFile);
+      return readFileSync(tempFile);
+    } finally {
+      try {
+        unlinkSync(tempFile);
+      } catch {
+        /* temp file may already be gone */
+      }
+    }
   }
 }
 

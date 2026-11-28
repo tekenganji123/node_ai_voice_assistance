@@ -1,17 +1,27 @@
 {
-  "dependencies": {
-    "@google-cloud/text-to-speech": "^7.2.0",
-    "@micdrop/qwen-tts": "^1.1.0",
-    "kokoro-js": "^1.2.1",
-    "wavefile": "^11.0.0"
-  },
   "name": "ai-voice",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Local voice assistant with Ollama, React MVVM UI, and Kokoro TTS",
+  "type": "module",
+  "main": "server/index.js",
   "scripts": {
+    "server": "node server/index.js",
+    "client": "npm run dev --prefix client",
+    "dev": "concurrently -n server,client -c black,red \"npm run server\" \"npm run client\"",
+    "postinstall": "npm install --prefix client",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
-  "type": "module"
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^7.2.0",
+    "@micdrop/qwen-tts": "^1.1.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "kokoro-js": "^1.2.1",
+    "mongoose": "^8.9.3",
+    "wavefile": "^11.0.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
 }
