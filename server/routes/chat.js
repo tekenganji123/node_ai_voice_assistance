@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { chatWithTools } from "../services/ollama.js";
+import { getMemoriesForPrompt } from "../services/memory.js";
+import { extractAndStoreMemories } from "../services/memoryExtract.js";
 import { getMessages, saveMessage } from "../services/mongo.js";
 import { describeImage } from "../services/vision.js";
 import { assertFetchableUrl, fetchPageContent, formatPageBlock } from "../services/webpage.js";
@@ -53,6 +55,7 @@ router.post("/", async (req, res) => {
 
   const rawChannel = req.body.channel ?? "text";
   const channel = rawChannel === "voice" ? "voice" : "text";
+  const learningMode = req.body.learningMode === true;
 
   const sessionId = req.body.sessionId || randomUUID();
 
@@ -115,15 +118,53 @@ router.post("/", async (req, res) => {
     history.push({ role: "user", content: userContent });
     await saveMessage(sessionId, "user", userContent);
 
+    const toolLabel = (name, args) => {
+      if (name === "write_file" && args.path) return `Writing ${args.path}…`;
+      if (name === "read_file" && args.path) return `Reading ${args.path}…`;
+      if (name === "list_files") return `Listing workspace…`;
+      if (name === "create_folder" && args.path) return `Creating folder ${args.path}…`;
+      if (name === "run_command" && args.command) {
+        const short = String(args.command).slice(0, 60);
+        return `Running: ${short}${args.command.length > 60 ? "…" : ""}`;
+      }
+      if (name === "create_audio") return "Creating audio file…";
+      if (name === "create_image") return "Generating image…";
+      if (name === "remember_fact") return "Saving memory…";
+      if (name === "forget_fact") return "Updating memories…";
+      if (name === "web_search") return "Searching the web…";
+      if (name === "fetch_page") return "Fetching page…";
+      return `Running ${name}…`;
+    };
+
+    const memories = learningMode ? await getMemoriesForPrompt(true) : [];
+
     const assistantText = await chatWithTools(
       history,
       (token) => {
         send("token", { token });
       },
-      { channel }
+      {
+        channel,
+        learningMode,
+        memories,
+        sessionId,
+        onToolEvent: ({ name, phase, args }) => {
+          if (phase === "start") {
+            send("tool", { name, phase, label: toolLabel(name, args ?? {}) });
+          }
+        },
+      }
     );
 
     await saveMessage(sessionId, "assistant", assistantText);
+
+    if (learningMode) {
+      await extractAndStoreMemories(userContent, assistantText, {
+        learningMode,
+        sessionId,
+      });
+    }
+
     send("done", { text: assistantText });
   } catch (err) {
     console.error("Chat error:", err);

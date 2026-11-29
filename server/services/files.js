@@ -15,6 +15,7 @@ export const WORKSPACE_DIR = join(
 );
 
 const MAX_WRITE_CHARS = 200_000;
+const MAX_BINARY_BYTES = 12 * 1024 * 1024;
 const MAX_READ_BYTES = 200_000;
 const MAX_LIST_ENTRIES = 200;
 
@@ -43,6 +44,24 @@ function resolveWorkspacePath(input) {
 
 export function workspaceFileUrl(relPath) {
   return `/api/files/${relPath.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+export async function writeWorkspaceBinary(relPath, buffer) {
+  if (!Buffer.isBuffer(buffer)) {
+    throw new Error("buffer must be a Buffer");
+  }
+  if (buffer.length > MAX_BINARY_BYTES) {
+    throw new Error(`file is too large (max ${MAX_BINARY_BYTES} bytes)`);
+  }
+
+  const { abs, rel } = resolveWorkspacePath(relPath);
+  if (rel === ".") throw new Error("A file path is required");
+
+  await mkdir(dirname(abs), { recursive: true });
+  await writeFile(abs, buffer);
+  const info = await stat(abs);
+
+  return { path: rel, bytes: info.size, url: workspaceFileUrl(rel) };
 }
 
 export async function writeWorkspaceFile(relPath, content) {
@@ -82,6 +101,17 @@ export async function readWorkspaceFile(relPath) {
     truncated,
     content: buffer.subarray(0, MAX_READ_BYTES).toString("utf8"),
   };
+}
+
+export async function createWorkspaceFolder(relPath) {
+  const { abs, rel } = resolveWorkspacePath(relPath || ".");
+  const info = await stat(abs).catch(() => null);
+  if (info?.isFile()) {
+    throw new Error("Path is a file, not a directory");
+  }
+
+  await mkdir(abs, { recursive: true });
+  return { path: rel === "." ? "." : rel };
 }
 
 export async function listWorkspaceFiles(relDir = ".") {

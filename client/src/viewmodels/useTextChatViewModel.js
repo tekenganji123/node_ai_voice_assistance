@@ -12,15 +12,20 @@ function newMessageId() {
  */
 export function useTextChatViewModel({
   sessionId,
+  kokoroVoice = "af_heart",
+  learningMode = false,
   onSessionCreated,
   refreshSessions,
 }) {
+  const kokoroVoiceRef = useRef(kokoroVoice);
+  const learningModeRef = useRef(learningMode);
   const [messages, setMessages] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [visionLoading, setVisionLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(false);
+  const [toolActivity, setToolActivity] = useState(null);
   const [autoSpeak, setAutoSpeak] = useState(true);
   /** { messageId, phase: "loading" | "playing" } while TTS runs */
   const [ttsPhase, setTtsPhase] = useState(null);
@@ -35,6 +40,14 @@ export function useTextChatViewModel({
   useEffect(() => {
     sessionRef.current = sessionId;
   }, [sessionId]);
+
+  useEffect(() => {
+    kokoroVoiceRef.current = kokoroVoice;
+  }, [kokoroVoice]);
+
+  useEffect(() => {
+    learningModeRef.current = learningMode;
+  }, [learningMode]);
 
   const loadHistory = useCallback(async (id) => {
     if (!id) {
@@ -78,6 +91,7 @@ export function useTextChatViewModel({
 
       try {
         await speakAssistantText(text, audioRef.current, {
+          voice: kokoroVoiceRef.current,
           shouldStop: () => ttsAbortRef.current || speakGenRef.current !== gen,
           onPhase: (phase) => {
             if (ttsAbortRef.current || speakGenRef.current !== gen) return;
@@ -115,6 +129,7 @@ export function useTextChatViewModel({
       setSending(true);
       setVisionLoading(false);
       setPageLoading(false);
+      setToolActivity(null);
 
       const assistantId = newMessageId();
       const userId = newMessageId();
@@ -153,9 +168,15 @@ export function useTextChatViewModel({
               if (data?.phase === "vision") setVisionLoading(true);
               if (data?.phase === "page") setPageLoading(true);
             },
+            onTool: (data) => {
+              if (data?.phase === "start" && data.label) {
+                setToolActivity(data.label);
+              }
+            },
             onToken: (token) => {
               setVisionLoading(false);
               setPageLoading(false);
+              setToolActivity(null);
               assistantText += token;
               setMessages((prev) => {
                 const next = [...prev];
@@ -175,7 +196,12 @@ export function useTextChatViewModel({
             },
             onError: (msg) => setError(msg),
           },
-          { channel: "text", images, pageUrls }
+          {
+            channel: "text",
+            images,
+            pageUrls,
+            learningMode: learningModeRef.current,
+          }
         );
 
         const finalText = assistantText.trim();
@@ -215,6 +241,7 @@ export function useTextChatViewModel({
         setSending(false);
         setVisionLoading(false);
         setPageLoading(false);
+        setToolActivity(null);
       }
     },
     [
@@ -239,6 +266,7 @@ export function useTextChatViewModel({
     reloadHistory,
     visionLoading,
     pageLoading,
+    toolActivity,
     autoSpeak,
     setAutoSpeak,
     ttsPhase,

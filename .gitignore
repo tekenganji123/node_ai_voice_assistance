@@ -3,3 +3,7 @@ client/node_modules/
 client/dist/
 .DS_Store
 .env
+workspace/**
+!workspace/.gitkeep
+audio/*.wav
+!audio/.gitkeep

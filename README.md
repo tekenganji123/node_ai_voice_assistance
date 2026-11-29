@@ -4,14 +4,16 @@ Local voice + **text chat** assistant: **React (MVVM)** UI, **Ollama** `qwen2.5:
 
 ## Features
 
-- **Chat** — type, **dictate** (real-time transcription into the box), **attach images** (vision → JARVIS answer), markdown replies, **Kokoro TTS** read-aloud.
+- **Chat** — type, dictate, attach images, markdown replies, **Kokoro TTS** read-aloud. JARVIS can **create files** (HTML, SRS, JSON, etc.) in `workspace/`, **run sandboxed shell commands** there, and **save WAV audio** via tools.
 - **Voice** — live call with Chrome speech recognition + TTS.
 - **History** — sidebar lists past chats (MongoDB); text and voice share one **session**.
-- **UI** — Cortex-inspired layout (sidebar + main), colors: white / black / red.
+- **UI** — Cortex-inspired layout (sidebar + main). **Settings** (gear icon): light/dark theme, **Kokoro voice**, and **Learning mode** (off by default).
+- **Image generation** — JARVIS can call `create_image` (local Ollama image model, optional OpenAI fallback).
+- **Learning mode** — when enabled in Settings, injects saved memories into the prompt and stores durable facts in MongoDB; fully inactive when off.
 
 ## Prerequisites
 
-1. **Ollama** — `ollama serve`, `ollama pull qwen2.5:3b`, and for **chat images** `ollama pull moondream` (lightweight; or set `OLLAMA_VISION_MODEL=llava` for higher quality on larger machines)
+1. **Ollama** — `ollama serve`, `ollama pull qwen2.5:3b`, `ollama pull moondream` (vision on uploads), and for **generating** images e.g. `ollama pull x/flux2-klein:4b` (see `OLLAMA_IMAGE_MODEL`)
 2. **MongoDB** — local `mongodb://127.0.0.1:27017` (required for sidebar history)
 3. **Chrome** — recommended for voice tab and chat composer dictation
 4. **Node.js** 20+
@@ -26,10 +28,41 @@ Local voice + **text chat** assistant: **React (MVVM)** UI, **Ollama** `qwen2.5:
 | `OLLAMA_VISION_MODEL` | `moondream` |
 | `ALLOW_LOCAL_PAGE_FETCH` | `true` (set `false` to block localhost URLs) |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017/node_ai_voice` |
+| `ASSISTANT_RUN_COMMANDS` | `true` (set `false` to disable `run_command` in chat) |
+| `COMMAND_TIMEOUT_MS` | `60000` |
+| `KOKORO_VOICE` | `af_heart` (server default TTS voice) |
+| `OLLAMA_IMAGE_MODEL` | `x/flux2-klein:4b` |
+| `IMAGE_PROVIDER` | `auto` (`ollama`, `openai`, or `auto` = Ollama then OpenAI if `OPENAI_API_KEY` set) |
+| `IMAGE_WIDTH` / `IMAGE_HEIGHT` | `1024` |
+| `MEMORY_MAX_STORED` | `200` |
+| `MEMORY_PROMPT_MAX` | `40` |
+
+## Assistant workspace
+
+JARVIS can use Ollama **tool calling** to:
+
+| Tool | Purpose |
+|------|---------|
+| `write_file` | Create/overwrite text files under [`workspace/`](workspace/) (HTML, `.srs`, code, notes). Subfolders are created automatically. |
+| `create_folder` | Empty directories inside `workspace/` |
+| `read_file` / `list_files` | Inspect workspace contents |
+| `run_command` | One shell command with **cwd = `workspace/`** (e.g. `ls -la`). Blocked if `ASSISTANT_RUN_COMMANDS=false`. |
+| `create_audio` | Kokoro WAV in `audio/`, link `/api/audio/...` |
+| `create_image` | PNG under `workspace/images/`, link `/api/files/images/...` (Ollama image model) |
+| `web_search` / `fetch_page` | Live web (when online) |
+| `remember_fact` / `forget_fact` | Only when **Learning mode** is on (Settings) |
+
+Files are served at `http://127.0.0.1:3001/api/files/...` (proxied via Vite in dev). Ask in chat, e.g. “Create `demo/hello.html`” or “Run `ls` in the workspace.”
+
+Small models (`qwen2.5:3b`) sometimes skip tools — use a stronger tool-capable `OLLAMA_MODEL` if files/commands are not executed.
 
 Chat images: up to **3** attachments (JPEG/PNG/WebP, **4MB** each), captioned server-side via the vision model then answered by `OLLAMA_MODEL`. History stores caption text only (no image binaries).
 
 **Web pages:** In chat, use the **link** icon to attach up to **2** URLs (or the **globe** icon to analyze the page you're on). The server fetches readable HTML text and JARVIS answers from that content. Local URLs (`http://localhost:5173`, etc.) work when `ALLOW_LOCAL_PAGE_FETCH` is not `false`. The model can also request `fetch_page` for another URL during the reply.
+
+**Learning mode:** Toggle in Settings. **Off** — no personal memories saved or injected. **On** — memories appear in the system prompt, post-turn extraction may add facts, and JARVIS may use `remember_fact` / `forget_fact`. Review or delete memories in Settings. Preference is stored in your browser (`localStorage`) and sent with each chat request.
+
+**Generate images:** Ask e.g. “Create an image of …”. Requires an Ollama **image** model (`ollama pull x/flux2-klein:4b`). Set `OPENAI_API_KEY` for cloud fallback when `IMAGE_PROVIDER=auto`.
 
 ## Install & run
 
@@ -50,7 +83,7 @@ Use **+ New chat**, pick a session in the sidebar, or switch **Chat** / **Voice*
 | **View** | `client/src/views/`, `client/src/components/` |
 | **ViewModel** | `useAppSession`, `useTextChatViewModel`, `useVoiceCallViewModel` |
 | **Model** | `client/src/models/` |
-| **Server** | `server/` — `/api/chat`, `/api/sessions`, `/api/tts` |
+| **Server** | `server/` — `/api/chat`, `/api/sessions`, `/api/tts`, `/api/memories` |
 | **Speech** | `src/speech/engine.js` |
 
 ## CLI TTS

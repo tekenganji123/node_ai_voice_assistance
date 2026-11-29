@@ -25,7 +25,7 @@ In conclusion, GQM helps CodeWave measure its progress using real data instead o
 
 Thank you.`;
 
-// await speech.speak(text);
+await speech.speak(text);
 
 const path = await speech.save(text);
 console.log("Saved:", path);

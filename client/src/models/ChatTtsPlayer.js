@@ -24,7 +24,7 @@ export function plainTextForSpeech(text) {
 export async function speakAssistantText(
   text,
   audioEl,
-  { shouldStop, onPhase } = {}
+  { shouldStop, onPhase, voice } = {}
 ) {
   const plain = plainTextForSpeech(text);
   if (!plain) return;
@@ -37,7 +37,9 @@ export async function speakAssistantText(
   onPhase?.("loading");
   let urls = [];
   try {
-    urls = await Promise.all(chunks.map((chunk) => fetchAudio(chunk)));
+    urls = await Promise.all(
+      chunks.map((chunk) => fetchAudio(chunk, voice))
+    );
   } catch (err) {
     urls.forEach((url) => URL.revokeObjectURL(url));
     throw err;

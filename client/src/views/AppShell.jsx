@@ -1,23 +1,14 @@
-import { Menu, MessageSquare, Mic, Moon, Sun } from "lucide-react";
+import { Menu, MessageSquare, Mic, Moon, Settings, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import SettingsPanel from "../components/SettingsPanel.jsx";
 import Sidebar from "../components/Sidebar.jsx";
 import { useAppSession } from "../viewmodels/useAppSession.js";
 import { useTextChatViewModel } from "../viewmodels/useTextChatViewModel.js";
+import { useUserPreferences } from "../viewmodels/useUserPreferences.jsx";
+import { useVoiceCallViewModel } from "../viewmodels/useVoiceCallViewModel.js";
 import ChatPanel from "./ChatPanel.jsx";
 import VoicePanel from "./VoicePanel.jsx";
-
-const THEME_KEY = "jarvis-theme";
-
-function readTheme() {
-  try {
-    const stored = localStorage.getItem(THEME_KEY);
-    if (stored === "light" || stored === "dark") return stored;
-  } catch {
-    /* storage unavailable */
-  }
-  return "dark";
-}
 
 /** Cortex-style layout: sidebar + main (Chat | Voice), session from the URL. */
 export default function AppShell() {
@@ -28,17 +19,28 @@ export default function AppShell() {
   const mode = location.pathname.startsWith("/voice") ? "voice" : "chat";
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [theme, setTheme] = useState(readTheme);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { theme, setTheme, kokoroVoice, learningMode } = useUserPreferences();
   const { sessions, loading, refreshSessions } = useAppSession();
 
   const textChat = useTextChatViewModel({
     sessionId,
+    kokoroVoice,
+    learningMode,
     onSessionCreated: (id) => navigate(`/chat/${id}`, { replace: true }),
     refreshSessions,
   });
   const reloadMessages = textChat.reloadHistory;
   const sendingRef = useRef(false);
   sendingRef.current = textChat.sending;
+
+  const voiceCall = useVoiceCallViewModel({
+    sessionId,
+    kokoroVoice,
+    learningMode,
+    onSessionCreated: (id) => navigate(`/voice/${id}`, { replace: true }),
+    onTurnComplete: refreshSessions,
+  });
 
   const prevModeRef = useRef(mode);
   useEffect(() => {
@@ -63,17 +65,6 @@ export default function AppShell() {
     navigate(`/${mode}/${id}`);
   };
 
-  const handleTurnComplete = () => refreshSessions();
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      /* storage unavailable */
-    }
-  }, [theme]);
-
   useEffect(() => {
     if (!sidebarOpen) return;
     const onKey = (e) => {
@@ -84,11 +75,11 @@ export default function AppShell() {
   }, [sidebarOpen]);
 
   useEffect(() => {
-    document.body.style.overflow = sidebarOpen ? "hidden" : "";
+    document.body.style.overflow = sidebarOpen || settingsOpen ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [sidebarOpen]);
+  }, [sidebarOpen, settingsOpen]);
 
   return (
     <div className={`shell ${sidebarOpen ? "shellSidebarOpen" : ""}`}>
@@ -145,18 +136,34 @@ export default function AppShell() {
             </button>
           </div>
 
-          <button
-            type="button"
-            className="themeToggle"
-            onClick={() =>
-              setTheme((t) => (t === "dark" ? "light" : "dark"))
-            }
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-          >
-            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
+          <div className="headerActions">
+            <button
+              type="button"
+              className="themeToggle"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open settings"
+              title="Settings"
+            >
+              <Settings size={18} />
+            </button>
+            <button
+              type="button"
+              className="themeToggle"
+              onClick={() =>
+                setTheme((t) => (t === "dark" ? "light" : "dark"))
+              }
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            >
+              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+          </div>
         </header>
+
+        <SettingsPanel
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+        />
 
         {mode === "chat" ? (
           <ChatPanel
@@ -168,6 +175,7 @@ export default function AppShell() {
             onSendDraft={textChat.sendDraft}
             visionLoading={textChat.visionLoading}
             pageLoading={textChat.pageLoading}
+            toolActivity={textChat.toolActivity}
             autoSpeak={textChat.autoSpeak}
             onToggleAutoSpeak={() => textChat.setAutoSpeak((v) => !v)}
             ttsPhase={textChat.ttsPhase}
@@ -176,11 +184,10 @@ export default function AppShell() {
           />
         ) : (
           <VoicePanel
-            sessionId={sessionId}
-            onSessionCreated={(id) =>
-              navigate(`/voice/${id}`, { replace: true })
-            }
-            onTurnComplete={handleTurnComplete}
+            state={voiceCall.state}
+            startCall={voiceCall.startCall}
+            endCall={voiceCall.endCall}
+            stopAssistantSpeaking={voiceCall.stopAssistantSpeaking}
           />
         )}
       </main>

@@ -5,10 +5,16 @@
 export function streamChat(
   sessionId,
   message,
-  { onToken, onSession, onDone, onError, onStatus },
+  { onToken, onSession, onDone, onError, onStatus, onTool },
   options = {}
 ) {
-  const { signal, channel = "text", images = [], pageUrls = [] } = options;
+  const {
+    signal,
+    channel = "text",
+    images = [],
+    pageUrls = [],
+    learningMode = false,
+  } = options;
 
   return new Promise((resolve, reject) => {
     fetch("/api/chat", {
@@ -20,12 +26,32 @@ export function streamChat(
         channel,
         images: images.length ? images : undefined,
         pageUrls: pageUrls.length ? pageUrls : undefined,
+        learningMode: learningMode === true,
       }),
       signal,
     })
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error(`Chat HTTP ${res.status}`);
+          const body = await res.text().catch(() => "");
+          if (
+            res.status === 500 ||
+            res.status === 502 ||
+            res.status === 503
+          ) {
+            const proxyDown =
+              !body ||
+              /ECONNREFUSED|proxy error|connect/i.test(body);
+            if (proxyDown) {
+              throw new Error(
+                "Backend is not running on port 3001. Run npm run dev from the project root (or npm run server in another terminal)."
+              );
+            }
+          }
+          throw new Error(
+            body?.trim()
+              ? `Chat failed (${res.status}): ${body.trim().slice(0, 180)}`
+              : `Chat HTTP ${res.status}`
+          );
         }
 
         const reader = res.body.getReader();
@@ -49,6 +75,7 @@ export function streamChat(
             if (event === "done") onDone?.(data.text);
             if (event === "error") onError?.(data.message);
             if (event === "status") onStatus?.(data);
+            if (event === "tool") onTool?.(data);
           } catch {
             /* skip bad JSON */
           }

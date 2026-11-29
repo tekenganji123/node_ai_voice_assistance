@@ -14,6 +14,7 @@ export default function ChatPanel({
   sending,
   visionLoading,
   pageLoading,
+  toolActivity,
   error,
   onSendDraft,
   autoSpeak,
@@ -28,7 +29,7 @@ export default function ChatPanel({
   const lastUserIdRef = useRef(null);
   const followFrameRef = useRef(0);
   const empty = !loadingHistory && messages.length === 0;
-  const contextBusy = visionLoading || pageLoading;
+  const contextBusy = visionLoading || pageLoading || Boolean(toolActivity);
   const showTyping =
     sending && messages.some((m) => m.streaming) && !contextBusy;
 
@@ -146,6 +147,9 @@ export default function ChatPanel({
         )}
         {pageLoading && (
           <p className="visionStatus fadeIn">Reading page content…</p>
+        )}
+        {toolActivity && (
+          <p className="visionStatus fadeIn">{toolActivity}</p>
         )}
         {showTyping && <TypingIndicator />}
         {error && (

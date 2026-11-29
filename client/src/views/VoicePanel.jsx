@@ -9,7 +9,6 @@ import {
 import AccentButton from "../components/AccentButton.jsx";
 import StatusPill from "../components/StatusPill.jsx";
 import TranscriptLine from "../components/TranscriptLine.jsx";
-import { useVoiceCallViewModel } from "../viewmodels/useVoiceCallViewModel.js";
 
 const PHASE_COPY = {
   idle: "Press Start call when you're ready. Use Chrome for the most reliable microphone.",
@@ -20,12 +19,11 @@ const PHASE_COPY = {
 
 /** Live voice call — professional layout, shared session with chat. */
 export default function VoicePanel({
-  sessionId,
-  onSessionCreated,
-  onTurnComplete,
+  state,
+  startCall,
+  endCall,
+  stopAssistantSpeaking,
 }) {
-  const { state, startCall, endCall, stopAssistantSpeaking } =
-    useVoiceCallViewModel({ sessionId, onSessionCreated, onTurnComplete });
 
   const phaseHint = PHASE_COPY[state.phase] ?? PHASE_COPY.idle;
   const showStop = state.callActive && state.phase === "speaking";

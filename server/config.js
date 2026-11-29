@@ -13,4 +13,18 @@ export const config = {
   pageFetchTimeoutMs: Number(process.env.PAGE_FETCH_TIMEOUT_MS) || 12_000,
   pageMaxBytes: Number(process.env.PAGE_MAX_BYTES) || 1_500_000,
   pageMaxTextChars: Number(process.env.PAGE_MAX_TEXT_CHARS) || 14_000,
+  /** Allow run_command tool in workspace cwd (default on). */
+  assistantRunCommands: process.env.ASSISTANT_RUN_COMMANDS !== "false",
+  commandTimeoutMs: Number(process.env.COMMAND_TIMEOUT_MS) || 60_000,
+  kokoroDefaultVoice: process.env.KOKORO_VOICE || "af_heart",
+  ollamaImageModel:
+    process.env.OLLAMA_IMAGE_MODEL || "x/flux2-klein:4b",
+  /** ollama | openai | auto — auto tries Ollama then OpenAI if OPENAI_API_KEY is set */
+  imageProvider: (process.env.IMAGE_PROVIDER || "auto").toLowerCase(),
+  imageWidth: Number(process.env.IMAGE_WIDTH) || 1024,
+  imageHeight: Number(process.env.IMAGE_HEIGHT) || 1024,
+  openaiApiKey: process.env.OPENAI_API_KEY || "",
+  openaiImageModel: process.env.OPENAI_IMAGE_MODEL || "dall-e-3",
+  memoryMaxStored: Number(process.env.MEMORY_MAX_STORED) || 200,
+  memoryPromptMax: Number(process.env.MEMORY_PROMPT_MAX) || 40,
 };

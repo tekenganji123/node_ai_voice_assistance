@@ -16,9 +16,13 @@ const RESUME_LISTEN_MS = 450;
  */
 export function useVoiceCallViewModel({
   sessionId = null,
+  kokoroVoice = "af_heart",
+  learningMode = false,
   onSessionCreated,
   onTurnComplete,
 } = {}) {
+  const kokoroVoiceRef = useRef(kokoroVoice);
+  const learningModeRef = useRef(learningMode);
   const [state, dispatch] = useReducer(voiceCallReducer, initialVoiceCallState);
   const sessionRef = useRef(sessionId);
   const listenRef = useRef(null);
@@ -32,6 +36,14 @@ export function useVoiceCallViewModel({
   const chatAbortRef = useRef(null);
   /** True only when the UI is in open-mic listening (not thinking/speaking). */
   const micOpenRef = useRef(false);
+
+  useEffect(() => {
+    kokoroVoiceRef.current = kokoroVoice;
+  }, [kokoroVoice]);
+
+  useEffect(() => {
+    learningModeRef.current = learningMode;
+  }, [learningMode]);
 
   useEffect(() => {
     callActiveRef.current = state.callActive;
@@ -105,6 +117,7 @@ export function useVoiceCallViewModel({
 
       try {
         await speakAssistantText(text, audioRef.current, {
+          voice: kokoroVoiceRef.current,
           shouldStop: () => abortSpeakRef.current || !callActiveRef.current,
         });
       } catch (err) {
@@ -153,7 +166,11 @@ export function useVoiceCallViewModel({
             },
             onError: (msg) => dispatch({ type: "SET_ERROR", message: msg }),
           },
-          { signal, channel: "voice" }
+          {
+            signal,
+            channel: "voice",
+            learningMode: learningModeRef.current,
+          }
         );
 
         if (abortSpeakRef.current) {

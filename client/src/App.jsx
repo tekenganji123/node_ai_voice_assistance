@@ -1,8 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { UserPreferencesProvider } from "./viewmodels/useUserPreferences.jsx";
 import AppShell from "./views/AppShell.jsx";
 
 export default function App() {
   return (
+    <UserPreferencesProvider>
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Navigate to="/chat" replace />} />
@@ -13,5 +15,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/chat" replace />} />
       </Routes>
     </BrowserRouter>
+    </UserPreferencesProvider>
   );
 }

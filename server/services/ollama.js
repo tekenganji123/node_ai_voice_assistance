@@ -2,11 +2,14 @@ import { config } from "../config.js";
 import { buildSystemPrompt } from "../prompts/build-system-prompt.js";
 import { friendlyOllamaError } from "../utils/ollamaErrors.js";
 import { createAudioFile } from "./audio.js";
+import { createGeneratedImageFile } from "./imageGenerate.js";
 import {
+  createWorkspaceFolder,
   listWorkspaceFiles,
   readWorkspaceFile,
   writeWorkspaceFile,
 } from "./files.js";
+import { formatCommandResult, runWorkspaceCommand } from "./shell.js";
 import { isOnline, webSearch } from "./search.js";
 import { fetchPageContent, formatPageBlock } from "./webpage.js";
 
@@ -101,6 +104,42 @@ export const TOOL_DEFINITIONS = [
   {
     type: "function",
     function: {
+      name: "create_folder",
+      description:
+        "Create an empty folder (and parents) inside the assistant workspace, e.g. pages or exports.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "Workspace-relative folder path, e.g. pages",
+          },
+        },
+        required: ["path"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "run_command",
+      description:
+        "Run one shell command with cwd locked to the assistant workspace folder. Use for ls, wc, ffmpeg, python scripts on workspace files. Cannot run outside workspace.",
+      parameters: {
+        type: "object",
+        properties: {
+          command: {
+            type: "string",
+            description: "Single shell command to run inside workspace/",
+          },
+        },
+        required: ["command"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "create_audio",
       description:
         "Synthesize speech with the local Kokoro voice and save it as a WAV audio file. Use when Teke asks for an audio file, voice note, narration, or spoken version of text.",
@@ -120,7 +159,69 @@ export const TOOL_DEFINITIONS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "create_image",
+      description:
+        "Generate a PNG image from a text prompt using the local Ollama image model (or cloud fallback if configured). Saves under workspace/images/. Use when Teke asks for a picture, illustration, diagram art, or visual.",
+      parameters: {
+        type: "object",
+        properties: {
+          prompt: {
+            type: "string",
+            description: "Detailed image description (style, subject, colors)",
+          },
+          filename: {
+            type: "string",
+            description: "Optional slug for the file name, e.g. sunset-logo",
+          },
+        },
+        required: ["prompt"],
+      },
+    },
+  },
 ];
+
+export const LEARNING_TOOL_DEFINITIONS = [
+  {
+    type: "function",
+    function: {
+      name: "remember_fact",
+      description:
+        "Save a durable fact about Teke for future sessions (only when learning mode is on). Use for preferences, projects, names, or standing instructions Teke wants remembered.",
+      parameters: {
+        type: "object",
+        properties: {
+          fact: { type: "string", description: "Short factual sentence" },
+        },
+        required: ["fact"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "forget_fact",
+      description:
+        "Remove stored memories matching a substring query when Teke asks to forget something.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Substring to match memory content" },
+        },
+        required: ["query"],
+      },
+    },
+  },
+];
+
+export function getToolsForChat({ learningMode = false } = {}) {
+  if (learningMode) {
+    return [...TOOL_DEFINITIONS, ...LEARNING_TOOL_DEFINITIONS];
+  }
+  return TOOL_DEFINITIONS;
+}
 
 /** Extract a legacy JSON-line tool request from model output. */
 export function parseToolCall(fullText) {
@@ -184,7 +285,22 @@ function followUpInstruction(channel) {
   return "Now continue and answer Teke. Mention created file paths and links clearly.";
 }
 
-async function runTool(name, args = {}) {
+async function runTool(
+  name,
+  args = {},
+  { onToolEvent, learningMode = false, sessionId = null } = {}
+) {
+  onToolEvent?.({ name, phase: "start", args });
+  let result;
+  try {
+    result = await runToolImpl(name, args, { learningMode, sessionId });
+  } finally {
+    onToolEvent?.({ name, phase: "done", args });
+  }
+  return result;
+}
+
+async function runToolImpl(name, args = {}, ctx = {}) {
   switch (name) {
     case "web_search": {
       if (!(await isOnline())) {
@@ -230,6 +346,25 @@ async function runTool(name, args = {}) {
       }
     }
 
+    case "create_folder": {
+      try {
+        const folder = await createWorkspaceFolder(String(args.path ?? ""));
+        return `Created folder workspace/${folder.path}/`;
+      } catch (err) {
+        return `Could not create folder: ${err.message}`;
+      }
+    }
+
+    case "run_command": {
+      try {
+        const command = String(args.command ?? "");
+        const run = await runWorkspaceCommand(command);
+        return formatCommandResult(run, command);
+      } catch (err) {
+        return `Could not run command: ${err.message}`;
+      }
+    }
+
     case "list_files": {
       try {
         const listing = await listWorkspaceFiles(String(args.path ?? "."));
@@ -250,6 +385,52 @@ async function runTool(name, args = {}) {
         return `Created ${audio.path} (${Math.round(audio.bytes / 1024)} KB). Link: ${audio.url}`;
       } catch (err) {
         return `Could not create audio: ${err.message}`;
+      }
+    }
+
+    case "create_image": {
+      try {
+        const img = await createGeneratedImageFile(
+          args.prompt,
+          args.filename
+        );
+        return `Created workspace/${img.path} (${Math.round(img.bytes / 1024)} KB). Link: ${img.url}\nInclude in reply: ${img.markdown}`;
+      } catch (err) {
+        return `Could not create image: ${err.message}`;
+      }
+    }
+
+    case "remember_fact": {
+      const { addMemory, isLearningAllowed } = await import("./memory.js");
+      if (!isLearningAllowed(ctx.learningMode)) {
+        return "Learning mode is off; nothing was saved.";
+      }
+      try {
+        const row = await addMemory(String(args.fact ?? ""), {
+          sourceSessionId: ctx.sessionId,
+        });
+        return row?.duplicate
+          ? "Already remembered."
+          : row
+            ? `Remembered: ${row.content}`
+            : "Nothing saved (empty or duplicate).";
+      } catch (err) {
+        return `Could not remember: ${err.message}`;
+      }
+    }
+
+    case "forget_fact": {
+      const { forgetMemoriesByQuery, isLearningAllowed } = await import(
+        "./memory.js"
+      );
+      if (!isLearningAllowed(ctx.learningMode)) {
+        return "Learning mode is off.";
+      }
+      try {
+        const n = await forgetMemoriesByQuery(String(args.query ?? ""));
+        return n > 0 ? `Removed ${n} memor${n === 1 ? "y" : "ies"}.` : "No matching memories.";
+      } catch (err) {
+        return `Could not forget: ${err.message}`;
       }
     }
 
@@ -275,10 +456,16 @@ function handleOllamaLine(line, state, onToken) {
 }
 
 /** Stream one Ollama turn, collecting native tool calls. */
-async function requestChat(messages, onToken, { channel = "text", tools = [] } = {}) {
+async function requestChat(
+  messages,
+  onToken,
+  { channel = "text", tools = [], systemContent } = {}
+) {
+  const system =
+    systemContent ?? buildSystemPrompt(channel, { learningMode: false, memories: [] });
   const payload = {
     model: config.ollamaModel,
-    messages: [{ role: "system", content: buildSystemPrompt(channel) }, ...messages],
+    messages: [{ role: "system", content: system }, ...messages],
     stream: true,
   };
   if (tools.length > 0) payload.tools = tools;
@@ -326,14 +513,27 @@ export async function streamChat(messages, onToken, { channel = "text" } = {}) {
 /**
  * Run chat with tool use: web search/fetch, workspace files, and audio creation.
  */
-export async function chatWithTools(history, onToken, { channel = "text" } = {}) {
+export async function chatWithTools(
+  history,
+  onToken,
+  {
+    channel = "text",
+    onToolEvent,
+    learningMode = false,
+    memories = [],
+    sessionId = null,
+  } = {}
+) {
+  const systemContent = buildSystemPrompt(channel, { learningMode, memories });
+  const tools = getToolsForChat({ learningMode });
   const transcript = [...history];
   let assistantText = "";
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const { text, toolCalls } = await requestChat(transcript, onToken, {
       channel,
-      tools: TOOL_DEFINITIONS,
+      tools,
+      systemContent,
     });
     assistantText = text;
 
@@ -344,7 +544,11 @@ export async function chatWithTools(history, onToken, { channel = "text" } = {})
       for (const call of toolCalls) {
         const name = call.function?.name ?? "unknown";
         const args = normalizeArguments(call.function?.arguments);
-        const result = await runTool(name, args);
+        const result = await runTool(name, args, {
+          onToolEvent,
+          learningMode,
+          sessionId,
+        });
         transcript.push({ role: "tool", content: result, tool_name: name });
       }
       if (text.trim()) onToken("\n");
@@ -354,7 +558,11 @@ export async function chatWithTools(history, onToken, { channel = "text" } = {})
     const legacy = parseToolCall(text);
     if (!legacy) break;
 
-    const result = await runTool(legacy.tool, legacy);
+    const result = await runTool(legacy.tool, legacy, {
+      onToolEvent,
+      learningMode,
+      sessionId,
+    });
     const cleaned = stripToolMarkers(text);
     transcript.push({ role: "assistant", content: cleaned });
     transcript.push({

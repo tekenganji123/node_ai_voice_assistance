@@ -59,6 +59,18 @@ export default function FormattedMarkdown({ text, streaming }) {
               {children}
             </a>
           ),
+          img: ({ src, alt }) => (
+            <figure className="mdFigure">
+              <img
+                className="mdImg"
+                src={src}
+                alt={alt ?? ""}
+                loading="lazy"
+                decoding="async"
+              />
+              {alt ? <figcaption className="mdFigCap">{alt}</figcaption> : null}
+            </figure>
+          ),
           h1: ({ children }) => <h3 className="mdH">{children}</h3>,
           h2: ({ children }) => <h3 className="mdH">{children}</h3>,
           h3: ({ children }) => <h4 className="mdHSub">{children}</h4>,

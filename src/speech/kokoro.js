@@ -1,7 +1,9 @@
 import { KokoroTTS } from "kokoro-js";
 
 export const DEFAULT_MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
-export const DEFAULT_VOICE = "af_heart";
+import { DEFAULT_KOKORO_VOICE } from "./voices.js";
+
+export const DEFAULT_VOICE = DEFAULT_KOKORO_VOICE;
 
 const caches = new Map();
 
