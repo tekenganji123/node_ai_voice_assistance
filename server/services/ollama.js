@@ -467,6 +467,13 @@ async function requestChat(
     model: config.ollamaModel,
     messages: [{ role: "system", content: system }, ...messages],
     stream: true,
+    options: {
+      num_predict:
+        channel === "voice"
+          ? Math.min(280, config.ollamaNumPredict)
+          : config.ollamaNumPredict,
+      num_ctx: config.ollamaNumCtx,
+    },
   };
   if (tools.length > 0) payload.tools = tools;
 

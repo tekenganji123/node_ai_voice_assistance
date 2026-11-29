@@ -17,7 +17,8 @@ export class SpeechEngine {
   async #generate(text, options = {}) {
     const tts = await loadKokoro(this.options);
     const voice = options.voice ?? this.options.defaultVoice;
-    return tts.generate(text, { voice });
+    const speed = options.speed ?? 1;
+    return tts.generate(text, { voice, speed });
   }
 
   /**

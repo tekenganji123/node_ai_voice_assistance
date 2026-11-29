@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
+import { config } from "../config.js";
 import { chatWithTools } from "../services/ollama.js";
 import { getMemoriesForPrompt } from "../services/memory.js";
 import { extractAndStoreMemories } from "../services/memoryExtract.js";
@@ -112,9 +113,12 @@ router.post("/", async (req, res) => {
     }
 
     const past = await getMessages(sessionId);
-    const history = past
+    let history = past
       .filter((m) => m.role === "user" || m.role === "assistant")
       .map((m) => ({ role: m.role, content: m.content }));
+    if (history.length > config.chatHistoryMax) {
+      history = history.slice(-config.chatHistoryMax);
+    }
     history.push({ role: "user", content: userContent });
     await saveMessage(sessionId, "user", userContent);
 
@@ -157,15 +161,16 @@ router.post("/", async (req, res) => {
     );
 
     await saveMessage(sessionId, "assistant", assistantText);
+    send("done", { text: assistantText });
 
     if (learningMode) {
-      await extractAndStoreMemories(userContent, assistantText, {
-        learningMode,
-        sessionId,
+      setImmediate(() => {
+        extractAndStoreMemories(userContent, assistantText, {
+          learningMode,
+          sessionId,
+        }).catch((err) => console.error("Memory extract:", err));
       });
     }
-
-    send("done", { text: assistantText });
   } catch (err) {
     console.error("Chat error:", err);
     send("error", { message: err.message });

@@ -1,8 +1,9 @@
 /**
  * Fetch WAV audio for a text chunk from POST /api/tts.
  */
-export async function fetchAudio(text, voice) {
+export async function fetchAudio(text, voice, speed) {
   const body = { text, voice: voice || "af_heart" };
+  if (speed != null && speed !== 1) body.speed = speed;
   const res = await fetch("/api/tts", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

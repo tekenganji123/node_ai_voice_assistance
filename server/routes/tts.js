@@ -22,8 +22,12 @@ router.post("/", async (req, res) => {
 
   const voice = resolveKokoroVoice(rawVoice, config.kokoroDefaultVoice);
 
+  let speed = Number(req.body?.speed);
+  if (!Number.isFinite(speed)) speed = config.kokoroSpeechSpeed;
+  speed = Math.min(1.6, Math.max(0.75, speed));
+
   try {
-    const buffer = await speech.synthesizeToBuffer(text, { voice });
+    const buffer = await speech.synthesizeToBuffer(text, { voice, speed });
     res.setHeader("Content-Type", "audio/wav");
     res.setHeader("X-Kokoro-Voice", voice);
     res.send(buffer);

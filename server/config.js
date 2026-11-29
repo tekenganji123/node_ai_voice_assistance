@@ -27,4 +27,10 @@ export const config = {
   openaiImageModel: process.env.OPENAI_IMAGE_MODEL || "dall-e-3",
   memoryMaxStored: Number(process.env.MEMORY_MAX_STORED) || 200,
   memoryPromptMax: Number(process.env.MEMORY_PROMPT_MAX) || 40,
+  /** Max user+assistant turns sent to Ollama (most recent). */
+  chatHistoryMax: Number(process.env.CHAT_HISTORY_MAX) || 24,
+  ollamaNumPredict: Number(process.env.OLLAMA_NUM_PREDICT) || 512,
+  ollamaNumCtx: Number(process.env.OLLAMA_NUM_CTX) || 4096,
+  /** Kokoro playback speed (0.75–1.6). */
+  kokoroSpeechSpeed: Number(process.env.KOKORO_SPEECH_SPEED) || 1.12,
 };

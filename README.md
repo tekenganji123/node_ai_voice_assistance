@@ -36,6 +36,9 @@ Local voice + **text chat** assistant: **React (MVVM)** UI, **Ollama** `qwen2.5:
 | `IMAGE_WIDTH` / `IMAGE_HEIGHT` | `1024` |
 | `MEMORY_MAX_STORED` | `200` |
 | `MEMORY_PROMPT_MAX` | `40` |
+| `CHAT_HISTORY_MAX` | `24` (recent turns sent to Ollama) |
+| `OLLAMA_NUM_PREDICT` / `OLLAMA_NUM_CTX` | `512` / `4096` |
+| `KOKORO_SPEECH_SPEED` | `1.12` (slightly faster read-aloud) |
 
 ## Assistant workspace
 
@@ -63,6 +66,8 @@ Chat images: up to **3** attachments (JPEG/PNG/WebP, **4MB** each), captioned se
 **Learning mode:** Toggle in Settings. **Off** — no personal memories saved or injected. **On** — memories appear in the system prompt, post-turn extraction may add facts, and JARVIS may use `remember_fact` / `forget_fact`. Review or delete memories in Settings. Preference is stored in your browser (`localStorage`) and sent with each chat request.
 
 **Generate images:** Ask e.g. “Create an image of …”. Requires an Ollama **image** model (`ollama pull x/flux2-klein:4b`). Set `OPENAI_API_KEY` for cloud fallback when `IMAGE_PROVIDER=auto`.
+
+**Speed:** Chat uses pipelined TTS (next sentence synthesizes while the current plays). Voice calls start speaking at the **first complete sentence** while the model still streams. Memory extraction runs **after** `done` so it does not block the reply. Tune `CHAT_HISTORY_MAX`, `OLLAMA_NUM_PREDICT`, and `KOKORO_SPEECH_SPEED` in `.env`.
 
 ## Install & run
 

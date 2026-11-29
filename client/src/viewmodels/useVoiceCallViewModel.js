@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { speakAssistantText } from "../models/ChatTtsPlayer.js";
+import {
+  createStreamingTtsFeed,
+  speakAssistantText,
+} from "../models/ChatTtsPlayer.js";
 import { streamChat } from "../models/ChatApiClient.js";
 import { SpeechRecognitionService } from "../models/SpeechRecognitionService.js";
 import {
@@ -147,6 +150,21 @@ export function useVoiceCallViewModel({
 
       let fullReply = "";
       const signal = chatAbortRef.current.signal;
+      let streamTts = null;
+
+      const ensureStreamTts = () => {
+        if (streamTts) return streamTts;
+        streamTts = createStreamingTtsFeed(audioRef.current, {
+          voice: kokoroVoiceRef.current,
+          shouldStop: () => abortSpeakRef.current || !callActiveRef.current,
+          onFirstPlay: () => {
+            assistantSpeakingRef.current = true;
+            pauseListening();
+            dispatch({ type: "SET_PHASE", phase: "speaking" });
+          },
+        });
+        return streamTts;
+      };
 
       try {
         await streamChat(
@@ -160,6 +178,7 @@ export function useVoiceCallViewModel({
             },
             onToken: (token) => {
               fullReply += token;
+              ensureStreamTts().push(token);
             },
             onDone: (text) => {
               fullReply = text || fullReply;
@@ -180,6 +199,12 @@ export function useVoiceCallViewModel({
         const reply = fullReply.trim();
         if (reply) {
           dispatch({ type: "ADD_LINE", role: "assistant", text: reply });
+        }
+
+        if (streamTts) {
+          await streamTts.flush();
+          assistantSpeakingRef.current = false;
+        } else if (reply) {
           await speakReply(reply);
         }
 
